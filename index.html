@@ -1,0 +1,723 @@
+<!doctype html>
+<html lang="vi" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trò Chơi Phản Ứng Hóa Học</title>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="/_sdk/data_sdk.js"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    html, body, .app-root { height: 100%; }
+    body { font-family: 'Baloo 2', sans-serif; background: #fff; margin: 0; overflow: auto; }
+    .app-root { display: flex; flex-direction: column; min-height: 100%; }
+
+    /* Chemical formula subscripts */
+    sub { font-size: 0.72em; vertical-align: sub; }
+
+    /* Drop zones */
+    .drop-zone {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 64px; height: 40px; border: 2.5px dashed #60a5fa;
+      border-radius: 8px; background: #eff6ff; font-weight: 700;
+      font-size: 1rem; cursor: pointer; transition: all 0.2s;
+      vertical-align: middle; padding: 0 6px; position: relative;
+    }
+    .drop-zone.drag-over { background: #bfdbfe; border-color: #2563eb; transform: scale(1.08); }
+    .drop-zone.filled { background: #dbeafe; border-color: #3b82f6; border-style: solid; color: #1d4ed8; }
+    .drop-zone.correct { background: #d1fae5; border-color: #10b981; border-style: solid; color: #065f46; }
+    .drop-zone.wrong { background: #fee2e2; border-color: #ef4444; border-style: solid; color: #991b1b; animation: shake 0.3s; }
+    @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+
+    /* Draggable cards */
+    .drag-card {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 64px; height: 44px; border-radius: 10px;
+      background: #dbeafe; border: 2px solid #93c5fd;
+      font-weight: 800; font-size: 1.05rem; color: #1e40af;
+      cursor: grab; user-select: none; transition: all 0.15s;
+      padding: 0 10px; box-shadow: 0 2px 6px rgba(59,130,246,0.15);
+    }
+    .drag-card:active { cursor: grabbing; transform: scale(1.1); box-shadow: 0 6px 20px rgba(59,130,246,0.35); }
+    .drag-card.used { opacity: 0.35; cursor: not-allowed; pointer-events: none; }
+    .drag-card.dragging { opacity: 0.5; transform: rotate(3deg); }
+
+    /* Reaction scheme */
+    .reaction-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .chem-text { font-weight: 700; font-size: 1.1rem; color: #1e3a8a; white-space: nowrap; }
+    .arrow { font-size: 1.3rem; color: #6b7280; margin: 0 4px; }
+
+    /* Scrollable leaderboard */
+    .lb-scroll { max-height: 260px; overflow-y: auto; }
+
+    /* Timer pulse */
+    .timer-urgent { animation: pulse-red 0.8s infinite; }
+    @keyframes pulse-red { 0%,100%{color:#ef4444} 50%{color:#7f1d1d} }
+
+    /* Screen transitions */
+    .screen { display: none; }
+    .screen.active { display: flex; flex-direction: column; }
+
+    /* Toast */
+    #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      background: #1e40af; color: #fff; padding: 10px 24px; border-radius: 12px;
+      font-weight: 700; font-size: 0.95rem; z-index: 999; opacity: 0; transition: opacity 0.3s;
+      pointer-events: none; }
+    #toast.show { opacity: 1; }
+
+    /* Modal */
+    .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 100;
+      display: flex; align-items: center; justify-content: center; }
+    .modal-box { background: #fff; border-radius: 16px; padding: 28px 32px; max-width: 360px; width: 90%; }
+  </style>
+  <style>body { box-sizing: border-box; }</style>
+ </head>
+ <body class="bg-white">
+  <div class="app-root w-full" id="app"><!-- ===== SCREEN: HOME ===== -->
+   <div id="screen-home" class="screen active w-full flex-1 flex flex-col items-center justify-center p-6">
+    <div class="text-center mb-8">
+     <div class="text-5xl mb-3">
+      ⚗️
+     </div>
+     <h1 id="main-title" class="text-3xl font-extrabold text-blue-800 leading-tight mb-2">Trò Chơi<br>
+      Phản Ứng Hóa Học</h1>
+     <p class="text-gray-500 font-semibold text-base">Kéo thả đáp án vào đúng vị trí trong 2 phút!</p>
+    </div>
+    <div class="bg-blue-50 rounded-2xl border border-blue-200 p-5 mb-8 w-full max-w-md"><label class="block text-blue-800 font-bold mb-2 text-base" for="team-input">Tên đội của bạn</label> <input id="team-input" type="text" maxlength="30" placeholder="Nhập tên đội..." class="w-full border-2 border-blue-300 rounded-xl px-4 py-3 text-lg font-bold text-blue-900 focus:outline-none focus:border-blue-500 bg-white">
+    </div>
+    <div class="flex gap-4"><button onclick="startGame()" class="bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-lg px-8 py-3 rounded-xl shadow-lg transition-all active:scale-95"> 🚀 Bắt Đầu Chơi </button> <button onclick="showScreen('screen-leaderboard')" class="bg-white hover:bg-blue-50 text-blue-700 border-2 border-blue-400 font-extrabold text-lg px-6 py-3 rounded-xl transition-all active:scale-95"> 🏆 Xếp Hạng </button>
+    </div>
+   </div><!-- ===== SCREEN: GAME ===== -->
+   <div id="screen-game" class="screen w-full flex-1 flex-col" style="min-height:100%"><!-- Header -->
+    <div class="bg-blue-600 text-white px-4 py-3 flex items-center justify-between sticky top-0 z-10 shadow">
+     <div>
+      <div id="hdr-team" class="font-bold text-base"></div>
+      <div class="text-blue-100 text-sm font-semibold">
+       ⚗️ Phản Ứng Hóa Học
+      </div>
+     </div>
+     <div class="text-center">
+      <div id="timer-display" class="text-3xl font-extrabold tabular-nums">
+       2:00
+      </div>
+      <div class="text-xs text-blue-200">
+       Thời gian còn lại
+      </div>
+     </div>
+     <div class="text-right">
+      <div id="score-display" class="text-3xl font-extrabold">
+       0
+      </div>
+      <div class="text-xs text-blue-200">
+       Điểm
+      </div>
+     </div>
+    </div><!-- Drag cards pool -->
+    <div class="bg-blue-50 border-b-2 border-blue-200 px-4 py-3">
+     <div class="text-xs font-bold text-blue-400 uppercase mb-2 tracking-wider">
+      Kéo thả các thẻ vào ô trống:
+     </div>
+     <div id="cards-pool" class="flex flex-wrap gap-2"></div>
+    </div><!-- Reactions -->
+    <div class="flex-1 px-4 py-4 overflow-auto">
+     <div id="reactions-container" class="flex flex-col gap-3"></div>
+    </div><!-- Footer hint -->
+    <div class="px-4 pb-4">
+     <div id="progress-bar-bg" class="w-full h-3 bg-blue-100 rounded-full overflow-hidden">
+      <div id="progress-bar" class="h-full bg-blue-500 rounded-full transition-all duration-500" style="width:0%"></div>
+     </div>
+     <div id="progress-label" class="text-center text-xs text-blue-400 font-semibold mt-1">
+      0/6 phản ứng đúng
+     </div>
+    </div>
+   </div><!-- ===== SCREEN: RESULT ===== -->
+   <div id="screen-result" class="screen w-full flex-1 flex-col items-center justify-center p-6">
+    <div id="result-icon" class="text-6xl mb-4 text-center"></div>
+    <h2 id="result-title" class="text-2xl font-extrabold text-blue-800 mb-1 text-center"></h2>
+    <p id="result-team" class="text-blue-500 font-bold mb-4 text-center text-base"></p>
+    <div class="flex gap-6 mb-6">
+     <div class="bg-blue-50 rounded-2xl border border-blue-200 px-6 py-4 text-center">
+      <div id="result-score" class="text-4xl font-extrabold text-blue-700"></div>
+      <div class="text-blue-400 font-semibold text-sm">
+       Điểm
+      </div>
+     </div>
+     <div class="bg-blue-50 rounded-2xl border border-blue-200 px-6 py-4 text-center">
+      <div id="result-time" class="text-4xl font-extrabold text-blue-700"></div>
+      <div class="text-blue-400 font-semibold text-sm">
+       Giây đã dùng
+      </div>
+     </div>
+    </div>
+    <div id="result-answers" class="w-full max-w-lg bg-blue-50 rounded-2xl border border-blue-100 p-4 mb-6">
+     <div class="font-bold text-blue-700 mb-2 text-sm">
+      Đáp án đúng:
+     </div>
+     <div id="answers-list" class="flex flex-col gap-1 text-sm font-semibold text-blue-900"></div>
+    </div>
+    <div id="saving-indicator" class="text-blue-400 text-sm font-semibold mb-3 hidden"><span class="animate-spin inline-block mr-1">⏳</span> Đang lưu kết quả...
+    </div>
+    <div id="save-error" class="text-red-500 text-sm font-semibold mb-3 hidden">
+     ⚠️ Không thể lưu kết quả. Vui lòng thử lại.
+    </div>
+    <div class="flex gap-3"><button onclick="startGame()" class="bg-blue-600 hover:bg-blue-700 text-white font-extrabold px-6 py-3 rounded-xl text-lg transition-all active:scale-95"> 🔄 Chơi Lại </button> <button onclick="showScreen('screen-leaderboard')" class="bg-white hover:bg-blue-50 text-blue-700 border-2 border-blue-400 font-extrabold px-5 py-3 rounded-xl text-lg transition-all"> 🏆 Xếp Hạng </button>
+    </div>
+   </div><!-- ===== SCREEN: LEADERBOARD ===== -->
+   <div id="screen-leaderboard" class="screen w-full flex-1 flex-col p-4" style="max-width:600px;margin:0 auto;">
+    <div class="flex items-center gap-3 mb-4"><button onclick="showScreen('screen-home')" class="text-blue-600 hover:text-blue-800 p-1"> <i data-lucide="arrow-left" style="width:24px;height:24px;"></i> </button>
+     <h2 class="text-2xl font-extrabold text-blue-800 flex-1">🏆 Bảng Xếp Hạng</h2><button onclick="openDeleteModal()" class="text-red-400 hover:text-red-600 text-xs font-bold border border-red-200 rounded-lg px-3 py-1">🗑 Xóa</button>
+    </div>
+    <div id="lb-loading" class="text-center text-blue-400 font-semibold py-8">
+     Đang tải...
+    </div>
+    <div id="lb-empty" class="hidden text-center text-gray-400 font-semibold py-10">
+     Chưa có đội nào thi đấu!<br>
+     Hãy là người đầu tiên! 🚀
+    </div>
+    <div id="lb-table-wrap" class="hidden">
+     <div class="bg-blue-50 rounded-2xl border border-blue-200 overflow-hidden">
+      <div class="grid grid-cols-4 gap-0 bg-blue-200 px-3 py-2 text-xs font-extrabold text-blue-800 uppercase">
+       <div>
+        #
+       </div>
+       <div>
+        Đội
+       </div>
+       <div class="text-right">
+        Điểm
+       </div>
+       <div class="text-right">
+        Thời gian
+       </div>
+      </div>
+      <div id="lb-rows" class="lb-scroll divide-y divide-blue-100"></div>
+     </div>
+    </div>
+   </div>
+  </div><!-- Delete modal -->
+  <div id="delete-modal" class="modal-bg hidden">
+   <div class="modal-box">
+    <h3 class="text-xl font-extrabold text-blue-800 mb-3">🔒 Nhập Mật Khẩu Giáo Viên</h3>
+    <p class="text-gray-500 text-sm mb-4">Nhập mật khẩu để xoá toàn bộ bảng xếp hạng:</p><input id="pwd-input" type="password" placeholder="Mật khẩu..." class="w-full border-2 border-blue-300 rounded-xl px-4 py-3 text-lg font-bold mb-3 focus:outline-none focus:border-blue-500">
+    <div id="pwd-error" class="text-red-500 text-sm font-bold mb-3 hidden">
+     ❌ Mật khẩu không đúng!
+    </div>
+    <div id="deleting-indicator" class="text-blue-400 text-sm font-semibold mb-2 hidden"><span class="animate-spin inline-block mr-1">⏳</span> Đang xoá...
+    </div>
+    <div class="flex gap-3"><button onclick="confirmDelete()" class="flex-1 bg-red-500 hover:bg-red-600 text-white font-extrabold py-3 rounded-xl text-base transition-all">Xoá Bảng</button> <button onclick="closeDeleteModal()" class="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-3 rounded-xl text-base">Hủy</button>
+    </div>
+   </div>
+  </div><!-- Toast -->
+  <div id="toast"></div>
+  <script>
+// ===== DATA =====
+const REACTIONS = [
+  {
+    id: 'r1',
+    parts: [ { type:'blank', id:'b1', answer:'Al' }, { type:'text', html:'+ O<sub>2</sub> ⟶ Al<sub>2</sub>O<sub>3</sub>' } ],
+    label: '(1) Al + O₂ → Al₂O₃'
+  },
+  {
+    id: 'r2',
+    parts: [ { type:'text', html:'P + ' }, { type:'blank', id:'b2', answer:'O2' }, { type:'text', html:'⟶ P<sub>2</sub>O<sub>5</sub>' } ],
+    label: '(2) P + O₂ → P₂O₅'
+  },
+  {
+    id: 'r3',
+    parts: [ { type:'text', html:'S + ' }, { type:'blank', id:'b3', answer:'O2' }, { type:'text', html:'⟶ SO<sub>2</sub>' } ],
+    label: '(3) S + O₂ → SO₂'
+  },
+  {
+    id: 'r4',
+    parts: [ { type:'text', html:'Mg + O<sub>2</sub> ⟶ ' }, { type:'blank', id:'b4', answer:'MgO' } ],
+    label: '(4) Mg + O₂ → MgO'
+  },
+  {
+    id: 'r5',
+    parts: [ { type:'blank', id:'b5', answer:'K' }, { type:'text', html:'+ O<sub>2</sub> ⟶ K<sub>2</sub>O' } ],
+    label: '(5) K + O₂ → K₂O'
+  },
+  {
+    id: 'r6',
+    parts: [ { type:'text', html:'C + O<sub>2</sub> ⟶ ' }, { type:'blank', id:'b6', answer:'CO2' } ],
+    label: '(6) C + O₂ → CO₂'
+  }
+];
+
+// Cards available (with display HTML)
+const ALL_CARDS = [
+  { id:'c_O2_a',  value:'O2',   html:'O<sub>2</sub>' },
+  { id:'c_O2_b',  value:'O2',   html:'O<sub>2</sub>' },
+  { id:'c_Al',    value:'Al',   html:'Al' },
+  { id:'c_Al2',   value:'Al2',  html:'Al<sub>2</sub>' },
+  { id:'c_CO2',   value:'CO2',  html:'CO<sub>2</sub>' },
+  { id:'c_MgO',   value:'MgO',  html:'MgO' },
+  { id:'c_Mg2O',  value:'Mg2O', html:'Mg<sub>2</sub>O' },
+  { id:'c_O',     value:'O',    html:'O' },
+  { id:'c_K',     value:'K',    html:'K' }
+];
+
+// ===== STATE =====
+let teamName = '';
+let score = 0;
+let timeLeft = 120;
+let timerInterval = null;
+let gameActive = false;
+let blankState = {}; // blankId -> { cardId, value }
+let correctBlanks = new Set();
+let allRecords = [];
+const GAME_TIME = 120;
+const CORRECT_PER_Q = 10;
+const BONUS_TIME = 20; // bonus points for completing fast
+
+// ===== SDK INIT =====
+const defaultConfig = {
+  game_title: 'Trò Chơi Phản Ứng Hóa Học',
+  time_limit_label: '120'
+};
+
+window.elementSdk && window.elementSdk.init({
+  defaultConfig,
+  onConfigChange: async (config) => {
+    const t = config.game_title || defaultConfig.game_title;
+    document.getElementById('main-title').textContent = t;
+    document.title = t;
+  },
+  mapToCapabilities: (config) => ({
+    recolorables: [],
+    borderables: [],
+    fontEditable: undefined,
+    fontSizeable: undefined
+  }),
+  mapToEditPanelValues: (config) => new Map([
+    ['game_title', config.game_title || defaultConfig.game_title],
+    ['time_limit_label', config.time_limit_label || defaultConfig.time_limit_label]
+  ])
+});
+
+const dataHandler = {
+  onDataChanged(data) {
+    allRecords = [...data].sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return a.time_used - b.time_used;
+    });
+    renderLeaderboard();
+  }
+};
+
+(async () => {
+  if (window.dataSdk) {
+    const r = await window.dataSdk.init(dataHandler);
+    if (!r.isOk) showToast('Không thể kết nối dữ liệu!');
+  }
+  lucide.createIcons();
+})();
+
+// ===== SCREENS =====
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  if (id === 'screen-leaderboard') renderLeaderboard();
+  lucide.createIcons();
+}
+
+// ===== GAME START =====
+function startGame() {
+  teamName = (document.getElementById('team-input')?.value || '').trim();
+  if (!teamName) { showToast('Hãy nhập tên đội trước!'); return; }
+
+  score = 0;
+  timeLeft = GAME_TIME;
+  blankState = {};
+  correctBlanks = new Set();
+  gameActive = true;
+
+  document.getElementById('hdr-team').textContent = '👥 ' + teamName;
+  updateScoreDisplay();
+  updateTimerDisplay();
+
+  buildCardsPool();
+  buildReactions();
+  updateProgress();
+
+  showScreen('screen-game');
+  if (timerInterval) clearInterval(timerInterval);
+  timerInterval = setInterval(tick, 1000);
+}
+
+function tick() {
+  if (!gameActive) return;
+  timeLeft--;
+  updateTimerDisplay();
+  if (timeLeft <= 0) {
+    timeLeft = 0;
+    endGame(false);
+  }
+}
+
+function updateTimerDisplay() {
+  const el = document.getElementById('timer-display');
+  const m = Math.floor(timeLeft / 60);
+  const s = timeLeft % 60;
+  el.textContent = `${m}:${s.toString().padStart(2,'0')}`;
+  if (timeLeft <= 20) { el.classList.add('timer-urgent'); }
+  else { el.classList.remove('timer-urgent'); }
+}
+
+function updateScoreDisplay() {
+  document.getElementById('score-display').textContent = score;
+}
+
+// ===== BUILD UI =====
+function buildCardsPool() {
+  const pool = document.getElementById('cards-pool');
+  pool.innerHTML = '';
+  ALL_CARDS.forEach(card => {
+    const div = document.createElement('div');
+    div.className = 'drag-card';
+    div.id = 'card-' + card.id;
+    div.setAttribute('draggable', 'true');
+    div.dataset.cardId = card.id;
+    div.dataset.value = card.value;
+    div.innerHTML = card.html;
+    // Drag events
+    div.addEventListener('dragstart', onDragStart);
+    div.addEventListener('dragend', onDragEnd);
+    // Touch events
+    div.addEventListener('touchstart', onTouchStart, {passive:false});
+    pool.appendChild(div);
+  });
+}
+
+function buildReactions() {
+  const container = document.getElementById('reactions-container');
+  container.innerHTML = '';
+  REACTIONS.forEach((rxn, idx) => {
+    const card = document.createElement('div');
+    card.className = 'bg-blue-50 border-2 border-blue-200 rounded-2xl p-4';
+    card.id = 'rxn-' + rxn.id;
+
+    const label = document.createElement('div');
+    label.className = 'text-blue-400 text-xs font-bold uppercase mb-2';
+    label.textContent = 'Phản ứng ' + (idx + 1);
+    card.appendChild(label);
+
+    const row = document.createElement('div');
+    row.className = 'reaction-row';
+
+    rxn.parts.forEach(part => {
+      if (part.type === 'text') {
+        const span = document.createElement('span');
+        span.className = 'chem-text';
+        span.innerHTML = part.html;
+        row.appendChild(span);
+      } else if (part.type === 'blank') {
+        const zone = document.createElement('div');
+        zone.className = 'drop-zone';
+        zone.id = 'zone-' + part.id;
+        zone.dataset.blankId = part.id;
+        zone.dataset.answer = part.answer;
+        zone.innerHTML = '<span class="text-blue-300 text-lg font-bold select-none">···</span>';
+        // Drag events
+        zone.addEventListener('dragover', onDragOver);
+        zone.addEventListener('dragleave', onDragLeave);
+        zone.addEventListener('drop', onDrop);
+        row.appendChild(zone);
+      }
+    });
+
+    card.appendChild(row);
+    container.appendChild(card);
+  });
+}
+
+// ===== DRAG & DROP (Mouse) =====
+let dragCardId = null;
+let dragCardValue = null;
+
+function onDragStart(e) {
+  dragCardId = e.currentTarget.dataset.cardId;
+  dragCardValue = e.currentTarget.dataset.value;
+  e.currentTarget.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+}
+
+function onDragEnd(e) {
+  e.currentTarget.classList.remove('dragging');
+}
+
+function onDragOver(e) {
+  e.preventDefault();
+  e.currentTarget.classList.add('drag-over');
+}
+
+function onDragLeave(e) {
+  e.currentTarget.classList.remove('drag-over');
+}
+
+function onDrop(e) {
+  e.preventDefault();
+  const zone = e.currentTarget;
+  zone.classList.remove('drag-over');
+  if (!gameActive) return;
+  const blankId = zone.dataset.blankId;
+  if (correctBlanks.has(blankId)) return; // already correct
+  handleDrop(zone, blankId, dragCardId, dragCardValue);
+}
+
+// ===== TOUCH DRAG =====
+let touchCard = null;
+let touchClone = null;
+let touchOffX = 0, touchOffY = 0;
+
+function onTouchStart(e) {
+  if (!gameActive) return;
+  touchCard = e.currentTarget;
+  dragCardId = touchCard.dataset.cardId;
+  dragCardValue = touchCard.dataset.value;
+  const rect = touchCard.getBoundingClientRect();
+  touchOffX = e.touches[0].clientX - rect.left;
+  touchOffY = e.touches[0].clientY - rect.top;
+
+  touchClone = touchCard.cloneNode(true);
+  touchClone.style.position = 'fixed';
+  touchClone.style.left = (e.touches[0].clientX - touchOffX) + 'px';
+  touchClone.style.top = (e.touches[0].clientY - touchOffY) + 'px';
+  touchClone.style.width = rect.width + 'px';
+  touchClone.style.opacity = '0.85';
+  touchClone.style.zIndex = '9999';
+  touchClone.style.pointerEvents = 'none';
+  document.body.appendChild(touchClone);
+
+  document.addEventListener('touchmove', onTouchMove, {passive:false});
+  document.addEventListener('touchend', onTouchEnd);
+}
+
+function onTouchMove(e) {
+  e.preventDefault();
+  const t = e.touches[0];
+  if (touchClone) {
+    touchClone.style.left = (t.clientX - touchOffX) + 'px';
+    touchClone.style.top = (t.clientY - touchOffY) + 'px';
+  }
+  // Highlight zone under finger
+  document.querySelectorAll('.drop-zone').forEach(z => z.classList.remove('drag-over'));
+  const el = document.elementFromPoint(t.clientX, t.clientY);
+  if (el) {
+    const zone = el.closest('.drop-zone');
+    if (zone) zone.classList.add('drag-over');
+  }
+}
+
+function onTouchEnd(e) {
+  document.removeEventListener('touchmove', onTouchMove);
+  document.removeEventListener('touchend', onTouchEnd);
+  if (touchClone) { touchClone.remove(); touchClone = null; }
+  document.querySelectorAll('.drop-zone').forEach(z => z.classList.remove('drag-over'));
+
+  const t = e.changedTouches[0];
+  const el = document.elementFromPoint(t.clientX, t.clientY);
+  if (el && gameActive) {
+    const zone = el.closest('.drop-zone');
+    if (zone) {
+      const blankId = zone.dataset.blankId;
+      if (!correctBlanks.has(blankId)) {
+        handleDrop(zone, blankId, dragCardId, dragCardValue);
+      }
+    }
+  }
+}
+
+// ===== HANDLE DROP LOGIC =====
+function handleDrop(zone, blankId, cardId, cardValue) {
+  const answer = zone.dataset.answer;
+  const cardEl = document.getElementById('card-' + cardId);
+
+  // If this blank was previously filled with a different card, un-use that card
+  if (blankState[blankId]) {
+    const prevCardId = blankState[blankId].cardId;
+    const prevCard = document.getElementById('card-' + prevCardId);
+    if (prevCard) prevCard.classList.remove('used');
+  }
+
+  // Mark current card as used
+  if (cardEl) cardEl.classList.add('used');
+  blankState[blankId] = { cardId, value: cardValue };
+
+  // Check answer
+  const rxn = REACTIONS.find(r => r.parts.some(p => p.type === 'blank' && p.id === blankId));
+  const part = rxn?.parts.find(p => p.type === 'blank' && p.id === blankId);
+  const cardObj = ALL_CARDS.find(c => c.id === cardId);
+
+  zone.innerHTML = cardObj ? cardObj.html : cardValue;
+
+  if (cardValue === answer) {
+    zone.className = 'drop-zone correct';
+    correctBlanks.add(blankId);
+    score += CORRECT_PER_Q;
+    updateScoreDisplay();
+    updateProgress();
+    showToast('✅ Đúng rồi! +10 điểm');
+    if (correctBlanks.size === REACTIONS.length) {
+      setTimeout(() => endGame(true), 400);
+    }
+  } else {
+    zone.className = 'drop-zone wrong';
+    setTimeout(() => {
+      zone.className = 'drop-zone filled';
+    }, 600);
+  }
+}
+
+function updateProgress() {
+  const n = correctBlanks.size;
+  const total = REACTIONS.length;
+  const pct = Math.round((n / total) * 100);
+  document.getElementById('progress-bar').style.width = pct + '%';
+  document.getElementById('progress-label').textContent = `${n}/${total} phản ứng đúng`;
+}
+
+// ===== END GAME =====
+async function endGame(completed) {
+  gameActive = false;
+  if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+
+  const timeUsed = GAME_TIME - timeLeft;
+  let finalScore = score;
+  if (completed) {
+    // Time bonus
+    const bonus = Math.max(0, Math.floor(timeLeft / 5));
+    finalScore += bonus;
+    score = finalScore;
+  }
+
+  // Build result screen
+  document.getElementById('result-icon').textContent = completed ? '🎉' : '⏰';
+  document.getElementById('result-title').textContent = completed ? 'Xuất sắc! Hoàn thành!' : 'Hết Giờ!';
+  document.getElementById('result-team').textContent = '👥 ' + teamName;
+  document.getElementById('result-score').textContent = finalScore;
+  document.getElementById('result-time').textContent = timeUsed + 's';
+
+  // Show correct answers
+  const list = document.getElementById('answers-list');
+  list.innerHTML = '';
+  REACTIONS.forEach((rxn, i) => {
+    const blank = rxn.parts.find(p => p.type === 'blank');
+    const cardObj = ALL_CARDS.find(c => c.value === blank.answer);
+    const div = document.createElement('div');
+    div.className = 'flex items-center gap-2';
+    const correct = correctBlanks.has(blank.id);
+    div.innerHTML = `<span>${correct ? '✅' : '❌'}</span><span>${rxn.label}</span>`;
+    list.appendChild(div);
+  });
+
+  showScreen('screen-result');
+
+  // Save to leaderboard
+  if (window.dataSdk && allRecords.length < 999) {
+    document.getElementById('saving-indicator').classList.remove('hidden');
+    document.getElementById('save-error').classList.add('hidden');
+    const res = await window.dataSdk.create({
+      team_name: teamName,
+      score: finalScore,
+      time_used: timeUsed,
+      completed_at: new Date().toISOString()
+    });
+    document.getElementById('saving-indicator').classList.add('hidden');
+    if (!res.isOk) {
+      document.getElementById('save-error').classList.remove('hidden');
+    }
+  } else if (allRecords.length >= 999) {
+    showToast('⚠️ Bảng xếp hạng đã đạt giới hạn 999 đội!');
+  }
+}
+
+// ===== LEADERBOARD =====
+function renderLeaderboard() {
+  const loading = document.getElementById('lb-loading');
+  const empty = document.getElementById('lb-empty');
+  const wrap = document.getElementById('lb-table-wrap');
+  const rows = document.getElementById('lb-rows');
+
+  loading.classList.add('hidden');
+
+  if (!allRecords || allRecords.length === 0) {
+    empty.classList.remove('hidden');
+    wrap.classList.add('hidden');
+    return;
+  }
+
+  empty.classList.add('hidden');
+  wrap.classList.remove('hidden');
+
+  const medals = ['🥇','🥈','🥉'];
+  rows.innerHTML = '';
+  allRecords.forEach((rec, i) => {
+    const row = document.createElement('div');
+    row.className = 'grid grid-cols-4 gap-0 px-3 py-3 items-center ' + (i % 2 === 0 ? 'bg-white' : 'bg-blue-50');
+    const rank = medals[i] || (i + 1);
+    const mins = Math.floor(rec.time_used / 60);
+    const secs = rec.time_used % 60;
+    const timeStr = mins > 0 ? `${mins}p${secs}s` : `${secs}s`;
+    row.innerHTML = `
+      <div class="font-extrabold text-blue-600 text-base">${rank}</div>
+      <div class="font-bold text-blue-900 text-sm truncate pr-2">${rec.team_name || '?'}</div>
+      <div class="text-right font-extrabold text-blue-700 text-base">${rec.score}</div>
+      <div class="text-right text-blue-500 font-semibold text-sm">${timeStr}</div>
+    `;
+    rows.appendChild(row);
+  });
+}
+
+// ===== DELETE MODAL =====
+function openDeleteModal() {
+  document.getElementById('delete-modal').classList.remove('hidden');
+  document.getElementById('pwd-input').value = '';
+  document.getElementById('pwd-error').classList.add('hidden');
+  document.getElementById('deleting-indicator').classList.add('hidden');
+}
+
+function closeDeleteModal() {
+  document.getElementById('delete-modal').classList.add('hidden');
+}
+
+async function confirmDelete() {
+  const pwd = document.getElementById('pwd-input').value;
+  if (pwd !== 'Giaovien123') {
+    document.getElementById('pwd-error').classList.remove('hidden');
+    return;
+  }
+  document.getElementById('pwd-error').classList.add('hidden');
+  document.getElementById('deleting-indicator').classList.remove('hidden');
+  document.querySelectorAll('#delete-modal button').forEach(b => b.disabled = true);
+
+  if (window.dataSdk && allRecords.length > 0) {
+    for (const rec of [...allRecords]) {
+      await window.dataSdk.delete(rec);
+    }
+  }
+
+  document.getElementById('deleting-indicator').classList.add('hidden');
+  document.querySelectorAll('#delete-modal button').forEach(b => b.disabled = false);
+  closeDeleteModal();
+  showToast('🗑 Đã xoá bảng xếp hạng!');
+}
+
+// ===== TOAST =====
+let toastTimer = null;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+// ===== INIT =====
+lucide.createIcons();
+</script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9dedb587e756820b',t:'MTc3MzkzNjIyNi4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
